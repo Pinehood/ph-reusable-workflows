@@ -24,12 +24,14 @@ jobs:
 
 ## Flutter: downloading built binaries
 
-`flutter-ci.yml` attaches every APK / AAB / IPA it builds to the workflow run as a
-GitHub Actions artifact (`upload_run_artifacts`, on by default, pull requests
-included). Open the run → **Artifacts** and download
-`<repo>-<branch>-<run number>-apk` (or `-aab` / `-ipa`). Artifacts are kept for
-`run_artifact_retention_days` (default 14). Nexus uploads (`upload_to_nexus`) are
-independent and still only run on pushes unless `build_on_pull_request` is set.
+`flutter-ci.yml` attaches the APK / AAB / IPA it builds to the workflow run as a
+GitHub Actions artifact, one flag per binary: `upload_apk_artifact`,
+`upload_aab_artifact`, `upload_ipa_artifact` (all on by default, pull requests
+included; each only applies when the matching `build_*` is on). Open the run →
+**Artifacts** and download `<repo>-<branch>-<run number>-apk` (or `-aab` /
+`-ipa`). Artifacts are kept for `run_artifact_retention_days` (default 14).
+Nexus uploads (`upload_to_nexus`) are independent and still only run on pushes
+unless `build_on_pull_request` is set.
 
 ```yaml
 jobs:
@@ -39,6 +41,8 @@ jobs:
     with:
       working_directory: "android"
       build_apk: true
-      upload_run_artifacts: true        # default
+      build_aab: true
+      upload_apk_artifact: true         # default
+      upload_aab_artifact: false        # keep the AAB out of the run artifacts
       run_artifact_retention_days: 30   # default 14
 ```
