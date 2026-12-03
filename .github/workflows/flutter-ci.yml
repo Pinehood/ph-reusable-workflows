@@ -158,6 +158,26 @@ on:
         required: false
         type: string
         default: ""
+      upload_apk_artifact:
+        description: "Attach the built APK to the workflow run as a downloadable artifact (pull requests included)"
+        required: false
+        type: boolean
+        default: true
+      upload_aab_artifact:
+        description: "Attach the built AAB to the workflow run as a downloadable artifact (pull requests included)"
+        required: false
+        type: boolean
+        default: true
+      upload_ipa_artifact:
+        description: "Attach the built (unsigned) IPA to the workflow run as a downloadable artifact (pull requests included)"
+        required: false
+        type: boolean
+        default: true
+      run_artifact_retention_days:
+        description: "How many days the run artifacts are kept"
+        required: false
+        type: number
+        default: 14
       upload_to_nexus:
         description: "Upload built APK/AAB/IPA binaries to Nexus"
         required: false
@@ -277,6 +297,40 @@ jobs:
         if: ${{ inputs.build_aab && inputs.aab_build_cmd != '' }}
         run: ${{ inputs.aab_build_cmd }}
 
+      - name: Resolve Run Artifact Name
+        timeout-minutes: 1
+        id: artifact
+        if: ${{ (inputs.build_apk && inputs.upload_apk_artifact) || (inputs.build_aab && inputs.upload_aab_artifact) }}
+        shell: bash
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            ref_src="${GITHUB_HEAD_REF}"
+          else
+            ref_src="${GITHUB_REF_NAME}"
+          fi
+          ref_tag="$(printf '%s' "${ref_src//\//-}" | tr -c 'a-zA-Z0-9._-' '-')"
+          echo "prefix=${GITHUB_REPOSITORY#*/}-${ref_tag}-${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK Run Artifact
+        timeout-minutes: 5
+        if: ${{ inputs.build_apk && inputs.upload_apk_artifact }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.artifact.outputs.prefix }}-apk
+          path: ${{ inputs.working_directory }}/${{ inputs.apk_artifact_path }}
+          if-no-files-found: error
+          retention-days: ${{ inputs.run_artifact_retention_days }}
+
+      - name: Upload AAB Run Artifact
+        timeout-minutes: 5
+        if: ${{ inputs.build_aab && inputs.upload_aab_artifact }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.artifact.outputs.prefix }}-aab
+          path: ${{ inputs.working_directory }}/${{ inputs.aab_artifact_path }}
+          if-no-files-found: error
+          retention-days: ${{ inputs.run_artifact_retention_days }}
+
       - name: Resolve Ref Tag
         timeout-minutes: 1
         id: ref
@@ -359,7 +413,7 @@ jobs:
 
       - name: Package Unsigned IPA
         timeout-minutes: 5
-        if: ${{ inputs.upload_to_nexus && (github.event_name != 'pull_request' || inputs.build_on_pull_request) }}
+        if: ${{ inputs.upload_ipa_artifact || (inputs.upload_to_nexus && (github.event_name != 'pull_request' || inputs.build_on_pull_request)) }}
         shell: bash
         run: |
           shopt -s nullglob
@@ -386,6 +440,30 @@ jobs:
           (cd "$staging" && zip -qry app-release.ipa Payload)
           mv "$staging/app-release.ipa" build/ios/ipa/app-release.ipa
           echo "Created build/ios/ipa/app-release.ipa"
+
+      - name: Resolve Run Artifact Name
+        timeout-minutes: 1
+        id: artifact
+        if: ${{ inputs.upload_ipa_artifact }}
+        shell: bash
+        run: |
+          if [ "${GITHUB_EVENT_NAME}" = "pull_request" ]; then
+            ref_src="${GITHUB_HEAD_REF}"
+          else
+            ref_src="${GITHUB_REF_NAME}"
+          fi
+          ref_tag="$(printf '%s' "${ref_src//\//-}" | tr -c 'a-zA-Z0-9._-' '-')"
+          echo "prefix=${GITHUB_REPOSITORY#*/}-${ref_tag}-${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload IPA Run Artifact
+        timeout-minutes: 5
+        if: ${{ inputs.upload_ipa_artifact }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.artifact.outputs.prefix }}-ipa
+          path: ${{ inputs.working_directory }}/${{ inputs.ipa_artifact_path }}
+          if-no-files-found: error
+          retention-days: ${{ inputs.run_artifact_retention_days }}
 
       - name: Resolve Ref Tag
         timeout-minutes: 1
